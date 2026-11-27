@@ -564,8 +564,12 @@ a.result-row:hover{ padding-left: 4px; }
    at the top of the Deck Analytics page. Purely decorative/optional: when
    a deck has no deck_image_url, this block is simply absent and the
    .beyblade-card grid below remains the main identifier, unchanged. */
-.deck-poster-wrap{ border-radius: var(--radius); overflow:hidden; border:1px solid var(--line); background: var(--bg-elevated); max-width:520px; }
-.deck-poster-img{ width:100%; display:block; object-fit:cover; max-height:420px; }
+.deck-hero{ position:relative; display:flex; flex-direction:column; align-items:center; text-align:center; margin-bottom:20px; padding:24px 16px; border-radius: var(--radius); overflow:hidden; background: var(--bg-elevated); border:1px solid var(--line); }
+.deck-poster-wrap{ position:relative; width:100%; max-width:420px; border-radius: var(--radius-sm); overflow:hidden; margin:0 auto; box-shadow: 0 8px 30px rgba(0,0,0,0.35); }
+.deck-poster-img{ width:100%; display:block; object-fit:cover; max-height:360px; }
+.deck-poster-glow{ position:absolute; inset:0; box-shadow: inset 0 0 40px 10px rgba(0,0,0,0.25); pointer-events:none; }
+.deck-hero-caption{ margin-top:14px; }
+.deck-hero-caption .eyebrow, .deck-hero-caption .section-title{ text-align:center; }
 
 .battle-row{ display:flex; align-items:center; gap:12px; padding: 10px 12px; border-bottom:1px solid var(--line-soft); font-size:0.87rem; }
 .battle-row:last-child{ border-bottom:none; }
