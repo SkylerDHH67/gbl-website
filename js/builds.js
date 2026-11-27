@@ -91,11 +91,11 @@
       var date = m ? m.date : null;
       if (b.buildIdA) {
         var wonA = b.winnerPlayerId === b.playerAId;
-        (map[b.buildIdA] = map[b.buildIdA] || []).push({ date: date, seq: b.seq, won: wonA, pointsFor: wonA ? b.pointsAwarded : 0 });
+        (map[b.buildIdA] = map[b.buildIdA] || []).push({ date: date, seq: b.seq, won: wonA, pointsFor: wonA ? b.pointsAwarded : 0, pointsAgainst: wonA ? 0 : b.pointsAwarded });
       }
       if (b.buildIdB) {
         var wonB = b.winnerPlayerId === b.playerBId;
-        (map[b.buildIdB] = map[b.buildIdB] || []).push({ date: date, seq: b.seq, won: wonB, pointsFor: wonB ? b.pointsAwarded : 0 });
+        (map[b.buildIdB] = map[b.buildIdB] || []).push({ date: date, seq: b.seq, won: wonB, pointsFor: wonB ? b.pointsAwarded : 0, pointsAgainst: wonB ? 0 : b.pointsAwarded });
       }
     });
     Object.keys(map).forEach(function (id) {

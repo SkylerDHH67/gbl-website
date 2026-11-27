@@ -235,16 +235,37 @@
     document.addEventListener("click", hide);
   }
 
-  function renderHeader(match, lookup) {
+  // Purely cosmetic deck-branding lookup: if this side's locked 3 builds
+  // exactly match a NAMED deck (same player, same 3 build ids, order
+  // doesn't matter), show that deck name under the player's name in the
+  // Match Center header. An unnamed combo (or no deck_a/b_build_ids at all,
+  // for a pre-Phase-8 match) just shows nothing extra - doesn't touch the
+  // actual match data.
+  function namedDeckLabel_(playerId, rawBuildIds, deckRecords) {
+    var ids = String(rawBuildIds || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    if (ids.length !== 3) return "";
+    var sorted = ids.slice().sort().join(",");
+    var hit = (deckRecords || []).filter(function (d) {
+      return d.playerId === playerId && String(d.deckName || "").trim() &&
+        d.deckBuildIds.slice().sort().join(",") === sorted;
+    })[0];
+    return hit ? hit.deckName : "";
+  }
+
+  function renderHeader(match, lookup, deckRecords) {
     var a = lookup(match.playerAId), b = lookup(match.playerBId);
     var aWon = match.winnerPlayerId === match.playerAId;
     var el = document.getElementById("mc-header");
+    var deckNameA = namedDeckLabel_(match.playerAId, match.deckABuildIds, deckRecords);
+    var deckNameB = namedDeckLabel_(match.playerBId, match.deckBBuildIds, deckRecords);
+    var deckTagA = deckNameA ? '<div class="deck-tag">' + U.esc(deckNameA) + '</div>' : "";
+    var deckTagB = deckNameB ? '<div class="deck-tag">' + U.esc(deckNameB) + '</div>' : "";
     el.innerHTML =
       '<div class="mc-meta">' + R.statusBadge(match.status) + '<span class="badge">' + U.fmtDate(match.date) + '</span><span class="badge">First to ' + match.targetScore + '</span></div>' +
       '<div class="mc-header">' +
-        '<div class="mc-side">' + (a.badgeLogoUrl ? '<img class="player-avatar" style="width:48px;height:48px;" src="' + U.esc(a.badgeLogoUrl) + '" onerror="this.style.display=\'none\'">' : '') + '<div><div class="name">' + (a.flagEmoji ? U.esc(a.flagEmoji) + " " : "") + U.esc(a.displayName) + '</div>' + (match.status === "COMPLETE" ? R.resultBadge(aWon, "A") : "") + '</div></div>' +
+        '<div class="mc-side">' + (a.badgeLogoUrl ? '<img class="player-avatar" style="width:48px;height:48px;" src="' + U.esc(a.badgeLogoUrl) + '" onerror="this.style.display=\'none\'">' : '') + '<div><div class="name">' + (a.flagEmoji ? U.esc(a.flagEmoji) + " " : "") + U.esc(a.displayName) + '</div>' + deckTagA + (match.status === "COMPLETE" ? R.resultBadge(aWon, "A") : "") + '</div></div>' +
         '<div class="mc-score"><span>' + match.finalScoreA + '</span><span class="vs">–</span><span>' + match.finalScoreB + '</span></div>' +
-        '<div class="mc-side">' + '<div style="text-align:right"><div class="name">' + U.esc(b.displayName) + (b.flagEmoji ? " " + U.esc(b.flagEmoji) : "") + '</div>' + (match.status === "COMPLETE" ? R.resultBadge(aWon, "B") : "") + '</div>' + (b.badgeLogoUrl ? '<img class="player-avatar" style="width:48px;height:48px;" src="' + U.esc(b.badgeLogoUrl) + '" onerror="this.style.display=\'none\'">' : '') + '</div>' +
+        '<div class="mc-side">' + '<div style="text-align:right"><div class="name">' + U.esc(b.displayName) + (b.flagEmoji ? " " + U.esc(b.flagEmoji) : "") + '</div>' + deckTagB + (match.status === "COMPLETE" ? R.resultBadge(aWon, "B") : "") + '</div>' + (b.badgeLogoUrl ? '<img class="player-avatar" style="width:48px;height:48px;" src="' + U.esc(b.badgeLogoUrl) + '" onerror="this.style.display=\'none\'">' : '') + '</div>' +
       '</div>';
   }
 
@@ -446,7 +467,7 @@
     var buildsById = {}; data.builds.forEach(function (b) { buildsById[b.buildId] = b; });
     var partsById = {}; data.parts.forEach(function (p) { partsById[p.partId] = p; });
 
-    renderHeader(match, lookup);
+    renderHeader(match, lookup, data.deckRecords);
     renderSummary(match, lookup, timeline, buildsById, partsById, decksAndBox.box);
     renderBattleLog(timeline, match, lookup, buildsById, partsById);
     renderBuilds(decksAndBox, decksAndBox.box, match, buildsById, partsById);

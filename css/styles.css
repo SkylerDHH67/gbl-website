@@ -571,6 +571,10 @@ a.result-row:hover{ padding-left: 4px; }
 .deck-hero-caption{ margin-top:14px; }
 .deck-hero-caption .eyebrow, .deck-hero-caption .section-title{ text-align:center; }
 
+/* Match Center header deck tag - small, secondary, under the player name,
+   purely cosmetic (see renderHeader/namedDeckLabel_ in match-center.js). */
+.deck-tag{ font-size:0.72rem; color: var(--text-dim); font-style:italic; margin-top:2px; }
+
 .battle-row{ display:flex; align-items:center; gap:12px; padding: 10px 12px; border-bottom:1px solid var(--line-soft); font-size:0.87rem; }
 .battle-row:last-child{ border-bottom:none; }
 .battle-row .seq{ font-family: var(--data); color: var(--text-faint); width: 28px; flex-shrink:0; }
