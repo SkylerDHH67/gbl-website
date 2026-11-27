@@ -65,6 +65,7 @@ schedule.html          Schedule + results
 players.html           Player directory
 player.html            Individual player profile (?id=...)
 builds.html             Build usage/win-rate
+deck-analytics.html     Named-deck breakdown (?playerId + ?deckId via pickers) - pulls from feed_deck_records, hides any deck that hasn't been named yet via the Sheet's "Name a Deck" tool
 match.html              Match Center (?id=...)
 stats-lab.html          Placeholder - deep analytics, planned follow-up
 playoffs.html           Placeholder - populates automatically once a Playoffs/Championship stage has matches

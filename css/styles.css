@@ -547,6 +547,26 @@ a.result-row:hover{ padding-left: 4px; }
 .deck-card{ display:flex; gap:10px; align-items:center; padding: 10px; border:1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-elevated); }
 .deck-card .thumb{ width:40px; height:40px; border-radius:8px; background: var(--bg-card); border:1px solid var(--line); flex-shrink:0; }
 
+/* Deck Analytics - one big card per Beyblade in the selected deck: a large
+   Blade image up top, Ratchet/Bit text underneath. Distinct from the small
+   .blade-thumb/.deck-card used elsewhere (Builds table rows, Match Center
+   deck preview) since this page is specifically about showing the parts
+   large, per the original request. */
+.beyblade-card{ background: var(--bg-elevated); border:1px solid var(--line); border-radius: var(--radius); padding: 16px; text-align:center; }
+.beyblade-card .beyblade-img{ width:100%; max-width:220px; aspect-ratio:1/1; object-fit:contain; border-radius: var(--radius-sm); background: var(--bg-card); border:1px solid var(--line); margin: 0 auto 12px; display:block; }
+.beyblade-card .beyblade-img-placeholder{ width:100%; max-width:220px; aspect-ratio:1/1; border-radius: var(--radius-sm); background: var(--bg-card); border:1px solid var(--line); margin: 0 auto 12px; display:flex; align-items:center; justify-content:center; color: var(--text-faint); font-size:0.78rem; }
+.beyblade-card .beyblade-name{ font-family: var(--display); font-weight:700; font-size:1.05rem; margin-bottom:6px; }
+.beyblade-card .beyblade-parts{ font-size:0.85rem; color: var(--text-dim); line-height:1.6; }
+.beyblade-card .beyblade-parts .role{ color: var(--text-faint); font-size:0.72rem; text-transform:uppercase; letter-spacing:0.06em; margin-right:6px; }
+
+/* Deck poster — the optional, admin-added "deck card" image (e.g. a
+   ChatGPT-made poster) that becomes a named deck's main visual identifier
+   at the top of the Deck Analytics page. Purely decorative/optional: when
+   a deck has no deck_image_url, this block is simply absent and the
+   .beyblade-card grid below remains the main identifier, unchanged. */
+.deck-poster-wrap{ border-radius: var(--radius); overflow:hidden; border:1px solid var(--line); background: var(--bg-elevated); max-width:520px; }
+.deck-poster-img{ width:100%; display:block; object-fit:cover; max-height:420px; }
+
 .battle-row{ display:flex; align-items:center; gap:12px; padding: 10px 12px; border-bottom:1px solid var(--line-soft); font-size:0.87rem; }
 .battle-row:last-child{ border-bottom:none; }
 .battle-row .seq{ font-family: var(--data); color: var(--text-faint); width: 28px; flex-shrink:0; }

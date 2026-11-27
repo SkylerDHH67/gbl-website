@@ -182,7 +182,10 @@
   // against the Match Database purely for the date/link - the battle row
   // itself already carries the opponent build, opponent player, finish,
   // and points, so no extra lookups are needed for the core result.
-  var MATCH_HISTORY_SHOWN = 12;
+  // Raised from 12 to 40 for a fuller picture of a build's season - the
+  // list below is wrapped in a scrollable container (see matchHistoryHTML)
+  // so the detail panel doesn't balloon to 40 rows tall on every expand.
+  var MATCH_HISTORY_SHOWN = 40;
 
   function buildMatchHistoryRows(buildId, data, partsById, buildsById, playerLookup) {
     var matchesById = {};
@@ -233,7 +236,11 @@
     var caption = history.length > MATCH_HISTORY_SHOWN
       ? '<div style="color:var(--text-faint);font-size:0.78rem;margin-top:8px;">Showing ' + MATCH_HISTORY_SHOWN + ' most recent of ' + history.length + ' battles.</div>'
       : "";
-    return '<div class="eyebrow" style="margin:16px 0 8px;">Match History</div>' + rows + caption;
+    // Scrollable at 40 rows deep so the detail panel doesn't balloon in
+    // height every time a well-used build is expanded - the row count
+    // itself (and the caption above) still tells the full story.
+    return '<div class="eyebrow" style="margin:16px 0 8px;">Match History</div>' +
+      '<div style="max-height:420px;overflow-y:auto;">' + rows + '</div>' + caption;
   }
 
   function buildDetailHTML(e) {

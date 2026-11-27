@@ -28,6 +28,7 @@
   // whole rather than a shorter name matching part of it first (word
   // boundaries already prevent that, but order is kept defensive).
   var KNOWN_FIELD_NAMES = [
+    "deck_id", "deck_name", "deck_image_url", "allow_repeat",
     "player_a_new_order", "player_b_new_order", "paired_points_per_battle",
     "baseline_points_per_battle", "participation_progress", "deck_a_build_ids",
     "deck_b_build_ids", "position_in_rotation", "insufficient_sample",
@@ -292,6 +293,9 @@
 
   function normalizeDeckRecordRow(raw) {
     return {
+      deckId: raw.deck_id || "",
+      deckName: raw.deck_name || "",
+      deckImageUrl: raw.deck_image_url || "",
       playerId: raw.player_id,
       deckBuildIds: (raw.deck_build_ids || "").split(",").filter(Boolean),
       matchesPlayed: U.num(raw.matches_played), wins: U.num(raw.wins), losses: U.num(raw.losses),

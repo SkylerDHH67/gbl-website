@@ -248,6 +248,33 @@
     return fullBuildLabel(build, partsById) || "Unlisted Build";
   }
 
+  // Per-slot breakdown of a build (Blade/Ratchet/Bit, each with its own
+  // label + image_url where the Parts Catalog has one) - used by Deck
+  // Analytics to show each Beyblade's part image large, with the Ratchet/
+  // Bit text underneath, rather than the single slash-joined fullBuildLabel
+  // string used everywhere else. Order follows slot order (1/2/3) as
+  // stored, not a fixed Blade-first assumption - a future integrated
+  // component system may not always put the Blade in slot 1.
+  function buildSlotsBreakdown(build, partsById) {
+    if (!build) return [];
+    var slots = [
+      { pid: build.slot1PartId, role: build.slot1Role },
+      { pid: build.slot2PartId, role: build.slot2Role },
+      { pid: build.slot3PartId, role: build.slot3Role }
+    ].filter(function (s) { return s.pid; });
+    return slots.map(function (s) {
+      var p = partsById[s.pid];
+      var rawLabel = (p && p.displayName) || s.pid;
+      var role = String(s.role || "").toLowerCase();
+      return {
+        partId: s.pid,
+        role: s.role || "",
+        label: role === "ratchet" ? formatRatchetName(rawLabel) : rawLabel,
+        imageUrl: (p && p.imageUrl) || ""
+      };
+    });
+  }
+
   // Trend methodology (whole season): a heat-mapped sparkline of rolling win
   // rate - the line's COLOR is read directly off the win percentage at each
   // point as it moves through the season, not off a separate "trending up/
@@ -450,7 +477,7 @@
     statusBadge: statusBadge, buildLabel: buildLabel,
     FINISH_LABELS: FINISH_LABELS, FINISH_COLORS: FINISH_COLORS, FINISH_ORDER: FINISH_ORDER,
     finishBarHTML: finishBarHTML, topFinish: topFinish, netRatingColor: netRatingColor, bladeSlotOf: bladeSlotOf, fullBuildLabel: fullBuildLabel,
-    formatRatchetName: formatRatchetName, buildLabelOrFallback: buildLabelOrFallback,
+    formatRatchetName: formatRatchetName, buildLabelOrFallback: buildLabelOrFallback, buildSlotsBreakdown: buildSlotsBreakdown,
     pickCurrentStageId: pickCurrentStageId, trendInfo: trendInfo, trendBadgeHTML: trendBadgeHTML,
     playerSequences: playerSequences, gblRatingDisplay: gblRatingDisplay
   };
