@@ -27,7 +27,9 @@
     { key: "pointsPerBattle", label: "Pts/Battle", num: true, sortable: true },
     { key: "form", label: "Trend", center: true, sortable: false },
     { key: "streak", label: "Streak", center: true, sortable: false },
-    { key: "volatility", label: "Volatility", num: true, sortable: true }
+    { key: "offVolatility", label: "Off. Volatility", num: true, sortable: true },
+    { key: "defVolatility", label: "Def. Volatility", num: true, sortable: true },
+    { key: "volatility", label: "True Volatility", num: true, sortable: true }
   ];
 
   // A build needs at least this many recorded uses before any of its rate/
@@ -125,25 +127,25 @@
     return Math.sqrt(variance);
   }
 
-  // True Volatility = Win Volatility + Loss Volatility (per Skyler, Dec
-  // 2026). Win Volatility is the standard deviation of points scored
-  // across this build's WINS (winning by Spin one battle and Xtreme the
-  // next is volatile; winning the same way every time is steady). Loss
-  // Volatility is the standard deviation of points ALLOWED across this
-  // build's LOSSES (losing narrowly sometimes and getting blown out other
-  // times is volatile; losing the same way every time is steady). Summing
-  // both captures a build that's unpredictable in BOTH directions, not
-  // just one - a build can have a steady win pattern but wildly
-  // inconsistent losses (or vice versa), and the old single-sequence
-  // version (points scored, 0 on a loss) couldn't tell that apart from a
-  // build that just rarely won. Returns null (not 0) below
-  // BUILD_STAT_MIN_SAMPLE total uses, same low-sample gating as every
-  // other derived column.
-  function volatilityRating_(sequence) {
-    if (sequence.length < BUILD_STAT_MIN_SAMPLE) return null;
+  // Offensive Volatility = standard deviation of points SCORED across this
+  // build's WINS (winning by Spin one battle and Xtreme the next is
+  // volatile offensively; winning the same way every time is steady).
+  // Defensive Volatility = standard deviation of points ALLOWED across
+  // this build's LOSSES (losing narrowly sometimes and getting blown out
+  // other times is volatile defensively; losing the same way every time
+  // is steady). True Volatility = Offensive + Defensive (per Skyler, Dec
+  // 2026) - captures a build that's unpredictable in BOTH directions, not
+  // just one, since a build can have a steady win pattern but wildly
+  // inconsistent losses (or vice versa) and the old single combined-sum
+  // metric alone didn't let you see which direction the volatility was
+  // coming from. All three return null (not 0) below BUILD_STAT_MIN_SAMPLE
+  // total uses, same low-sample gating as every other derived column.
+  function splitVolatility_(sequence) {
+    if (sequence.length < BUILD_STAT_MIN_SAMPLE) return { off: null, def: null, total: null };
     var winPts = sequence.filter(function (s) { return s.won; }).map(function (s) { return s.pointsFor; });
     var lossPts = sequence.filter(function (s) { return !s.won; }).map(function (s) { return s.pointsAgainst; });
-    return stdev_(winPts) + stdev_(lossPts);
+    var off = stdev_(winPts), def = stdev_(lossPts);
+    return { off: off, def: def, total: off + def };
   }
 
   // matchHistory is only computed for the row currently expanded (see
@@ -162,6 +164,7 @@
     // build, can still show its real small-sample numbers rather than
     // hiding data someone deliberately asked to see.
     var sufficientSample = r.timesUsed >= BUILD_STAT_MIN_SAMPLE;
+    var vol = splitVolatility_(sequence);
     return {
       raw: r,
       build: build,
@@ -183,7 +186,9 @@
       last10: wl.slice(-10),
       fullForm: wl,
       streak: streakLabel_(wl),
-      volatility: volatilityRating_(sequence),
+      offVolatility: vol.off,
+      defVolatility: vol.def,
+      volatility: vol.total,
       matchHistory: includeHistory ? buildMatchHistoryRows(r.buildId, data, partsById, buildsById, playerLookup) : []
     };
   }
@@ -280,6 +285,9 @@
       '<span><strong style="color:' + R.netRatingColor(e.rawNetRating) + ';">' + e.rawNetRating.toFixed(2) + '</strong> net rating</span>' +
       '<span><strong style="color:var(--text);">' + e.rawPointsPerBattle.toFixed(2) + '</strong> pts/battle</span>' +
       '<span><strong style="color:var(--text);">' + e.timesWon + '-' + e.timesLost + '</strong> battle record</span>' +
+      (e.offVolatility !== null ? '<span><strong style="color:var(--text);">' + e.offVolatility.toFixed(2) + '</strong> off. volatility</span>' : "") +
+      (e.defVolatility !== null ? '<span><strong style="color:var(--text);">' + e.defVolatility.toFixed(2) + '</strong> def. volatility</span>' : "") +
+      (e.volatility !== null ? '<span><strong style="color:var(--text);">' + e.volatility.toFixed(2) + '</strong> true volatility</span>' : "") +
       (e.sufficientSample ? "" : '<span style="color:var(--text-faint);">Table stats above show as n&lt;' + BUILD_STAT_MIN_SAMPLE + ' with only ' + e.timesUsed + ' use' + (e.timesUsed === 1 ? "" : "s") + ' so far - numbers here are this build\'s real record, just not enough yet to rank fairly against heavily-used builds.</span>') +
       '</div>' +
       matchHistoryHTML(e.matchHistory || []) +
@@ -369,6 +377,8 @@
           '<td class="num"><span class="num-cell">' + (e.pointsPerBattle === null ? insufficientBadge : e.pointsPerBattle.toFixed(2)) + '</span></td>' +
           '<td class="center">' + R.trendBadgeHTML(e.fullForm, BUILD_STAT_MIN_SAMPLE) + '</td>' +
           '<td class="center" style="font-family:var(--data);color:' + (e.streak.indexOf("W") !== -1 ? "var(--xtreme)" : e.streak.indexOf("L") !== -1 ? "var(--spin)" : "var(--text-faint)") + ';">' + U.esc(e.streak || "—") + '</td>' +
+          '<td class="num"><span class="num-cell">' + (e.offVolatility === null ? insufficientBadge : e.offVolatility.toFixed(2)) + '</span></td>' +
+          '<td class="num"><span class="num-cell">' + (e.defVolatility === null ? insufficientBadge : e.defVolatility.toFixed(2)) + '</span></td>' +
           '<td class="num"><span class="num-cell">' + (e.volatility === null ? insufficientBadge : e.volatility.toFixed(2)) + '</span></td></tr>';
         if (isOpen) {
           rowHTML += '<tr class="build-detail-row"><td colspan="' + colCount + '" style="padding:0;background:var(--bg-elevated);">' + buildDetailHTML(e) + '</td></tr>';
