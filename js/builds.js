@@ -11,27 +11,34 @@
   var sortDir = "desc"; // "asc" | "desc"
   var expandedBuildId = null; // only one build detail open at a time
 
+  // Column order (per Skyler, Dec 2026): the core box-score stats - Used,
+  // W-L, Win Rate, Pts For, Pts Against, Net Rating, Pts/Battle - stay
+  // first and full-width since they're the ones people actually filter/
+  // scan by. Clutch Rate and Opp. Quality come next. The three Volatility
+  // columns go last and get a "compact" width/size via CSS (.vol-col)
+  // since they're the least load-bearing for day-to-day scanning - this
+  // is purely a display choice, same underlying data/sort behavior.
   var COLUMNS = [
-    { key: "build", label: "Build", sortable: true },
-    { key: "player", label: "Player", sortable: true },
-    { key: "timesUsed", label: "Used", num: true, sortable: true },
+    { key: "build", label: "Build", sortable: true, desc: "The Beyblade build - Blade / Ratchet / Bit combo." },
+    { key: "player", label: "Player", sortable: true, desc: "Which player submitted this build." },
+    { key: "timesUsed", label: "Used", num: true, sortable: true, desc: "Total battles this build has fought." },
     // Won/Lost merged into one "W-L" column (sorts by wins) - two single-
     // digit columns were costing a full extra header+padding's worth of
     // width for information the Win Rate column right next to it already
     // summarizes anyway.
-    { key: "timesWon", label: "W-L", num: true, sortable: true },
-    { key: "winRate", label: "Win Rate", num: true, sortable: true },
-    { key: "pointsScored", label: "Pts For", num: true, sortable: true },
-    { key: "pointsAgainst", label: "Pts Against", num: true, sortable: true },
-    { key: "netRating", label: "Net Rating", num: true, sortable: true },
-    { key: "pointsPerBattle", label: "Pts/Battle", num: true, sortable: true },
-    { key: "form", label: "Trend", center: true, sortable: false },
-    { key: "streak", label: "Streak", center: true, sortable: false },
-    { key: "offVolatility", label: "Off. Volatility", num: true, sortable: true },
-    { key: "defVolatility", label: "Def. Volatility", num: true, sortable: true },
-    { key: "volatility", label: "True Volatility", num: true, sortable: true },
-    { key: "clutchRate", label: "Clutch Rate", num: true, sortable: true },
-    { key: "oppQuality", label: "Opp. Quality", num: true, sortable: true }
+    { key: "timesWon", label: "W-L", num: true, sortable: true, desc: "Wins and losses for this build." },
+    { key: "winRate", label: "Win Rate", num: true, sortable: true, desc: "Percentage of battles this build has won." },
+    { key: "pointsScored", label: "Pts For", num: true, sortable: true, desc: "Total points this build has scored." },
+    { key: "pointsAgainst", label: "Pts Against", num: true, sortable: true, desc: "Total points scored against this build." },
+    { key: "netRating", label: "Net Rating", num: true, sortable: true, desc: "Points scored divided by points allowed. Above 1.00 means this build scores more than it allows." },
+    { key: "pointsPerBattle", label: "Pts/Battle", num: true, sortable: true, desc: "Average points scored per battle." },
+    { key: "form", label: "Trend", center: true, sortable: false, desc: "Recent win-rate trend, heatmap colored (red = cold, green/teal = hot)." },
+    { key: "streak", label: "Streak", center: true, sortable: false, desc: "Current win or loss streak, as of the most recent battle." },
+    { key: "clutchRate", label: "Clutch Rate", num: true, sortable: true, desc: "Win rate in battles where this build's side was tied or behind going in - performance under pressure, not just overall record." },
+    { key: "oppQuality", label: "Opp. Quality", num: true, sortable: true, desc: "Win rate adjusted for the strength of opponents actually faced - the same record against tougher competition scores higher here." },
+    { key: "offVolatility", label: "Off. Vol.", num: true, sortable: true, compact: true, desc: "Offensive Volatility: how much this build's scoring varies across its WINS. Low = wins the same way every time. High = wins unpredictably." },
+    { key: "defVolatility", label: "Def. Vol.", num: true, sortable: true, compact: true, desc: "Defensive Volatility: how much the points scored against this build varies across its LOSSES. Low = loses the same way every time. High = loses unpredictably." },
+    { key: "volatility", label: "True Vol.", num: true, sortable: true, compact: true, desc: "True Volatility: Offensive + Defensive Volatility added together - how unpredictable this build is in both winning and losing." }
   ];
 
   // A build needs at least this many recorded uses before any of its rate/
@@ -420,11 +427,25 @@
 
   function renderHeaderRow() {
     return "<tr>" + COLUMNS.map(function (c) {
-      var cls = (c.num ? "num " : "") + (c.center ? "center " : "") + (c.sortable ? "sortable" : "");
+      var cls = (c.num ? "num " : "") + (c.center ? "center " : "") + (c.compact ? "col-compact " : "") + (c.sortable ? "sortable" : "");
       var arrow = sortKey === c.key ? '<span class="sort-arrow">' + (sortDir === "asc" ? "▲" : "▼") + "</span>" : "";
-      return '<th class="' + cls.trim() + '" data-sort-key="' + c.key + '">' + c.label + arrow + "</th>";
+      // Native title tooltip - shows on hover after the browser's own
+      // delay (no extra JS/CSS needed), explains what the metric means
+      // without cluttering the header itself. Doesn't interfere with the
+      // click-to-sort handler below.
+      var titleAttr = c.desc ? ' title="' + U.esc(c.desc) + '"' : "";
+      return '<th class="' + cls.trim() + '" data-sort-key="' + c.key + '"' + titleAttr + '>' + c.label + arrow + "</th>";
     }).join("") + "</tr>";
   }
+
+  // These three are full-dataset scans (every battle, every build) - they
+  // only need to run ONCE when the feed data first loads, not on every
+  // render() call. render() used to recompute them on every keystroke in
+  // the search box, every sort click, and every row expand/collapse,
+  // which is what was making the page feel laggy as battle history grew.
+  // Cached here and only rebuilt if loadBuildAnalytics_ is called again
+  // with fresh data (see the load handler below).
+  var FORM_MAPS = null, OPP_QUALITY_MAP = null, CLUTCH_MAP = null;
 
   function render(data) {
     var el = document.getElementById("builds-table");
@@ -432,11 +453,8 @@
     var partsById = partsLookup(data.parts);
     var buildsById = buildsLookup(data.builds);
 
-    var formMaps = buildFormMaps_(data);
-    var oppQualityMap = buildOpponentQualityMap_(data);
-    var clutchMap = buildClutchMap_(data);
     var enriched = ALL_ROWS.map(function (r) {
-      return enrichRow(r, partsById, buildsById, playerLookup, data, r.buildId === expandedBuildId, formMaps, oppQualityMap, clutchMap);
+      return enrichRow(r, partsById, buildsById, playerLookup, data, r.buildId === expandedBuildId, FORM_MAPS, OPP_QUALITY_MAP, CLUTCH_MAP);
     });
 
     var filtered = enriched.filter(function (e) {
@@ -481,11 +499,11 @@
           '<td class="num"><span class="num-cell">' + (e.pointsPerBattle === null ? insufficientBadge : e.pointsPerBattle.toFixed(2)) + '</span></td>' +
           '<td class="center">' + R.trendBadgeHTML(e.fullForm, BUILD_STAT_MIN_SAMPLE) + '</td>' +
           '<td class="center" style="font-family:var(--data);color:' + (e.streak.indexOf("W") !== -1 ? "var(--xtreme)" : e.streak.indexOf("L") !== -1 ? "var(--spin)" : "var(--text-faint)") + ';">' + U.esc(e.streak || "—") + '</td>' +
-          '<td class="num"><span class="num-cell">' + (e.offVolatility === null ? insufficientBadge : e.offVolatility.toFixed(2)) + '</span></td>' +
-          '<td class="num"><span class="num-cell">' + (e.defVolatility === null ? insufficientBadge : e.defVolatility.toFixed(2)) + '</span></td>' +
-          '<td class="num"><span class="num-cell">' + (e.volatility === null ? insufficientBadge : e.volatility.toFixed(2)) + '</span></td>' +
           '<td class="num"><span class="num-cell">' + (e.clutchRate === null ? insufficientBadge : U.pct(e.clutchRate)) + '</span></td>' +
-          '<td class="num"><span class="num-cell">' + (e.oppQuality === null ? insufficientBadge : U.pct(e.oppQuality)) + '</span></td></tr>';
+          '<td class="num"><span class="num-cell">' + (e.oppQuality === null ? insufficientBadge : U.pct(e.oppQuality)) + '</span></td>' +
+          '<td class="num col-compact"><span class="num-cell">' + (e.offVolatility === null ? insufficientBadge : e.offVolatility.toFixed(2)) + '</span></td>' +
+          '<td class="num col-compact"><span class="num-cell">' + (e.defVolatility === null ? insufficientBadge : e.defVolatility.toFixed(2)) + '</span></td>' +
+          '<td class="num col-compact"><span class="num-cell">' + (e.volatility === null ? insufficientBadge : e.volatility.toFixed(2)) + '</span></td></tr>';
         if (isOpen) {
           rowHTML += '<tr class="build-detail-row"><td colspan="' + colCount + '" style="padding:0;background:var(--bg-elevated);">' + buildDetailHTML(e) + '</td></tr>';
         }
@@ -518,6 +536,9 @@
     if (!data.meta.buildStats.ok) { document.getElementById("builds-table").innerHTML = R.errorBlock(data.meta.buildStats.error, "feed_build_stats"); return; }
 
     ALL_ROWS = data.buildStats.slice();
+    FORM_MAPS = buildFormMaps_(data);
+    OPP_QUALITY_MAP = buildOpponentQualityMap_(data);
+    CLUTCH_MAP = buildClutchMap_(data);
 
     var playerLookup = R.playerLookup(data.players);
     var partsById = partsLookup(data.parts);
