@@ -118,20 +118,32 @@
     return count + last;
   }
 
-  // Volatility Rating = standard deviation of points scored per battle
-  // (0 on a loss, the points won on a win - same per-battle points the
-  // Pts/Battle average is built from). Two builds can share an identical
-  // Pts/Battle average while one wins the same way every time and the
-  // other alternates between Xtreme Finishes and losing outright -
-  // standard deviation is what tells those two apart. Returns null (not
-  // 0) below BUILD_STAT_MIN_SAMPLE uses, since a tiny sample reads as
-  // falsely "steady" just because there's been nothing to vary yet.
+  function stdev_(nums) {
+    if (nums.length < 2) return 0;
+    var mean = nums.reduce(function (a, b) { return a + b; }, 0) / nums.length;
+    var variance = nums.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / nums.length;
+    return Math.sqrt(variance);
+  }
+
+  // True Volatility = Win Volatility + Loss Volatility (per Skyler, Dec
+  // 2026). Win Volatility is the standard deviation of points scored
+  // across this build's WINS (winning by Spin one battle and Xtreme the
+  // next is volatile; winning the same way every time is steady). Loss
+  // Volatility is the standard deviation of points ALLOWED across this
+  // build's LOSSES (losing narrowly sometimes and getting blown out other
+  // times is volatile; losing the same way every time is steady). Summing
+  // both captures a build that's unpredictable in BOTH directions, not
+  // just one - a build can have a steady win pattern but wildly
+  // inconsistent losses (or vice versa), and the old single-sequence
+  // version (points scored, 0 on a loss) couldn't tell that apart from a
+  // build that just rarely won. Returns null (not 0) below
+  // BUILD_STAT_MIN_SAMPLE total uses, same low-sample gating as every
+  // other derived column.
   function volatilityRating_(sequence) {
     if (sequence.length < BUILD_STAT_MIN_SAMPLE) return null;
-    var pts = sequence.map(function (s) { return s.pointsFor; });
-    var mean = pts.reduce(function (a, b) { return a + b; }, 0) / pts.length;
-    var variance = pts.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / pts.length;
-    return Math.sqrt(variance);
+    var winPts = sequence.filter(function (s) { return s.won; }).map(function (s) { return s.pointsFor; });
+    var lossPts = sequence.filter(function (s) { return !s.won; }).map(function (s) { return s.pointsAgainst; });
+    return stdev_(winPts) + stdev_(lossPts);
   }
 
   // matchHistory is only computed for the row currently expanded (see

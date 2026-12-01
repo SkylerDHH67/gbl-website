@@ -57,26 +57,56 @@
     content.innerHTML = R.emptyBlock("Pick a deck to see its breakdown");
   }
 
+  // Per-card label (Dec 2026 redesign, per Skyler): top line is the
+  // player's own nickname for this build, shown ONLY when it's a real,
+  // distinct nickname (not blank, and not just restating the full build
+  // combo) - e.g. "Teddy Bear" for a build nicknamed that. Second line is
+  // always the full Blade/Ratchet/Bit combo as one plain line (e.g. "Fox
+  // Brush 960 Rush") with no "Ratchet:"/"Bit:" role labels - those were
+  // redundant once the combo reads as one recognizable build name. A build
+  // with no custom nickname just shows the combo line alone, no duplicate
+  // "Fox Brush" title above it.
+  function buildTitleLines_(build, slots) {
+    var fullCombo = slots.map(function (s) { return s.label; }).join(" ");
+    var nickname = String((build && build.nickname) || "").trim();
+    var showNickname = nickname && nickname.toLowerCase() !== fullCombo.toLowerCase();
+    return { nickname: showNickname ? nickname : "", fullCombo: fullCombo };
+  }
+
+  // Compact per-build stat line replacing the old Ratchet/Bit role rows -
+  // win rate, net rating, times used, and the single most common winning
+  // finish type, straight from feed_build_stats (APP_DATA.buildStats),
+  // already loaded for every page. "—" when a build has no recorded
+  // battles yet rather than a misleading 0%.
+  function buildStatLineHTML_(buildId) {
+    var s = (APP_DATA.buildStats || []).filter(function (b) { return b.buildId === buildId; })[0];
+    if (!s || !s.timesUsed) return '<div class="beyblade-parts"><div>No recorded battles yet</div></div>';
+    var dist = s.finishDistribution || {};
+    var topFinish = Object.keys(dist).sort(function (a, b) { return dist[b] - dist[a]; })[0];
+    return '<div class="beyblade-parts">' +
+      '<div><span class="role">Win Rate</span>' + (s.winRate * 100).toFixed(0) + "%</div>" +
+      '<div><span class="role">Net Rating</span>' + s.netRating.toFixed(2) + "</div>" +
+      '<div><span class="role">Used</span>' + s.timesUsed + "</div>" +
+      (topFinish ? '<div><span class="role">Top Finish</span>' + U.esc(topFinish) + "</div>" : "") +
+      "</div>";
+  }
+
   function beybladeCardHTML(buildId) {
     var build = buildsById[buildId];
     var slots = R.buildSlotsBreakdown(build, partsById);
     var bladeSlot = slots.filter(function (s) { return String(s.role || "").toLowerCase() === "blade"; })[0];
-    var otherSlots = slots.filter(function (s) { return String(s.role || "").toLowerCase() !== "blade"; });
 
     var img = bladeSlot && bladeSlot.imageUrl
       ? '<img class="beyblade-img" src="' + U.esc(bladeSlot.imageUrl) + '" alt="" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;beyblade-img-placeholder&quot;>No image</div>\'">'
       : '<div class="beyblade-img-placeholder">No image</div>';
 
-    var bladeName = bladeSlot ? bladeSlot.label : (build ? "Unlisted Build" : "Unlisted Build");
-    var nickname = build && build.nickname ? '<div style="color:var(--text-faint);font-size:0.78rem;margin-bottom:8px;">' + U.esc(build.nickname) + "</div>" : "";
-
-    var partsHTML = otherSlots.map(function (s) {
-      return '<div><span class="role">' + U.esc(s.role || "") + "</span>" + U.esc(s.label) + "</div>";
-    }).join("");
+    var titles = buildTitleLines_(build, slots);
+    var nicknameHTML = titles.nickname ? '<div style="color:var(--text-faint);font-size:0.78rem;margin-bottom:2px;">' + U.esc(titles.nickname) + "</div>" : "";
 
     return '<div class="beyblade-card">' + img +
-      '<div class="beyblade-name">' + U.esc(bladeName) + "</div>" + nickname +
-      '<div class="beyblade-parts">' + partsHTML + "</div>" +
+      nicknameHTML +
+      '<div class="beyblade-name">' + U.esc(titles.fullCombo) + "</div>" +
+      buildStatLineHTML_(buildId) +
       "</div>";
   }
 
@@ -95,17 +125,16 @@
       "</div>";
   }
 
-  // Per-battle points-scored sequence for one build (0 on a loss, points
-  // won on a win) - same shape builds.js's volatilityRating_ uses, derived
-  // here straight from statsLabSource (already loaded in APP_DATA) rather
-  // than needing any new Sheet/feed column.
-  function buildPointSequence_(buildId) {
+  // Per-battle (won, pointsFor, pointsAgainst) record for one build, derived
+  // straight from statsLabSource (already loaded in APP_DATA) - same shape
+  // builds.js's True Volatility uses, no new Sheet/feed column needed.
+  function buildBattleSequence_(buildId) {
     return (APP_DATA.statsLabSource || []).filter(function (ev) {
       return ev.buildIdA === buildId || ev.buildIdB === buildId;
     }).map(function (ev) {
       var won = ev.winnerPlayerId && ((ev.buildIdA === buildId && ev.winnerPlayerId === ev.playerAId) ||
         (ev.buildIdB === buildId && ev.winnerPlayerId === ev.playerBId));
-      return won ? ev.pointsAwarded : 0;
+      return { won: won, pointsFor: won ? ev.pointsAwarded : 0, pointsAgainst: won ? 0 : ev.pointsAwarded };
     });
   }
 
@@ -114,6 +143,18 @@
     var mean = nums.reduce(function (a, b) { return a + b; }, 0) / nums.length;
     var variance = nums.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / nums.length;
     return Math.sqrt(variance);
+  }
+
+  // True Volatility = Win Volatility (std dev of points scored across wins)
+  // + Loss Volatility (std dev of points allowed across losses) - same
+  // definition as the Builds page (Dec 2026), so a build that wins and
+  // loses in wildly inconsistent ways scores higher than one that's
+  // steady in both directions.
+  function trueVolatility_(buildId) {
+    var seq = buildBattleSequence_(buildId);
+    var winPts = seq.filter(function (s) { return s.won; }).map(function (s) { return s.pointsFor; });
+    var lossPts = seq.filter(function (s) { return !s.won; }).map(function (s) { return s.pointsAgainst; });
+    return stdev_(winPts) + stdev_(lossPts);
   }
 
   // Deck Insights - three quick, honest callouts about how the deck's 3
@@ -132,7 +173,7 @@
       return Object.keys(b.finishDistribution || {}).length - Object.keys(a.finishDistribution || {}).length;
     })[0];
     var withVolatility = rows.map(function (r) {
-      return { row: r, vol: stdev_(buildPointSequence_(r.buildId)) };
+      return { row: r, vol: trueVolatility_(r.buildId) };
     }).sort(function (a, b) { return b.vol - a.vol; })[0];
 
     function buildName(buildId) {
@@ -145,7 +186,7 @@
     var cards =
       statCardHTML("Leading Scorer", U.esc(buildName(leadingScorer.buildId)), leadingScorer.pointsScored + " points scored") +
       statCardHTML("Most Versatile Win Conditions", U.esc(buildName(mostVersatile.buildId)), Object.keys(mostVersatile.finishDistribution || {}).length + " distinct finish type" + (Object.keys(mostVersatile.finishDistribution || {}).length === 1 ? "" : "s") + " used to win") +
-      statCardHTML("Most Volatile", U.esc(buildName(withVolatility.row.buildId)), withVolatility.vol > 0 ? withVolatility.vol.toFixed(2) + " point swing (std dev)" : "Not enough battles yet");
+      statCardHTML("Most Volatile", U.esc(buildName(withVolatility.row.buildId)), withVolatility.vol > 0 ? withVolatility.vol.toFixed(2) + " true volatility (win + loss swing)" : "Not enough battles yet");
 
     return '<h2 class="section-title">Deck Insights</h2><div class="grid grid-3" style="margin-bottom:20px;">' + cards + "</div>";
   }
