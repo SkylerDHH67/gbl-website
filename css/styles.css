@@ -359,7 +359,14 @@ td.center, table.data-table th.center{ text-align:center; }
    slightly tighter padding is what actually buys back the width, rather
    than just shortening labels and hoping. */
 table.builds-table th{ white-space: normal; line-height: 1.25; vertical-align: bottom; }
-table.builds-table th, table.builds-table td{ padding: 8px 9px; }
+/* Builds has grown to 16 columns (Off./Def./True Volatility, Clutch Rate,
+   Opp. Quality added Dec 2026) - tighter padding than the base data-table
+   buys back width, and a wider min-width lets the table settle into a
+   clean horizontal scroll (.table-wrap already handles that) instead of
+   squeezing every column to the point numbers wrap or misalign. */
+table.builds-table th, table.builds-table td{ padding: 7px 8px; }
+table.builds-table{ min-width: 1180px; }
+table.builds-table .num-cell{ white-space: nowrap; }
 .rank-cell{ font-family: var(--data); color: var(--text-faint); }
 /* Rank badge (gold pill for top 3) lives on an INNER span, never on the
    table cell itself. Putting display:inline-block + its own tight

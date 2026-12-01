@@ -29,7 +29,9 @@
     { key: "streak", label: "Streak", center: true, sortable: false },
     { key: "offVolatility", label: "Off. Volatility", num: true, sortable: true },
     { key: "defVolatility", label: "Def. Volatility", num: true, sortable: true },
-    { key: "volatility", label: "True Volatility", num: true, sortable: true }
+    { key: "volatility", label: "True Volatility", num: true, sortable: true },
+    { key: "clutchRate", label: "Clutch Rate", num: true, sortable: true },
+    { key: "oppQuality", label: "Opp. Quality", num: true, sortable: true }
   ];
 
   // A build needs at least this many recorded uses before any of its rate/
@@ -148,10 +150,102 @@
     return { off: off, def: def, total: off + def };
   }
 
+  // Opponent Quality = opponent-adjusted win rate (same definition the
+  // Sheet's Build Intelligence tab already uses, StatsEngine.gs's
+  // computeBuildIntelligence, never previously surfaced on the website).
+  // For every battle a build fought, look up the OPPONENT build's own raw
+  // win rate (ungated - a build's true win rate regardless of its own
+  // sample size, since this is being used as a weight, not presented on
+  // its own), average those across all of this build's battles, then shift
+  // this build's own win rate by how far that average opponent strength
+  // sits from a neutral 50%. A build with an identical raw win rate to
+  // another build can score higher here if it's been facing tougher
+  // competition - answers "is this record padded by weak opponents, or
+  // earned against strong ones," which raw Win Rate alone can't show.
+  // Clamped to [0,1] since the shift could otherwise push outside a valid
+  // rate at the extremes.
+  function buildOpponentQualityMap_(data) {
+    var rawWinRateById = {};
+    (data.buildStats || []).forEach(function (b) { rawWinRateById[b.buildId] = b.winRate; });
+
+    var ownWinRates = {}, opponentRates = {}; // buildId -> [] of opponent raw win rates faced
+    (data.statsLabSource || []).forEach(function (ev) {
+      if (ev.buildIdA) (opponentRates[ev.buildIdA] = opponentRates[ev.buildIdA] || []).push(rawWinRateById.hasOwnProperty(ev.buildIdB) ? rawWinRateById[ev.buildIdB] : 0.5);
+      if (ev.buildIdB) (opponentRates[ev.buildIdB] = opponentRates[ev.buildIdB] || []).push(rawWinRateById.hasOwnProperty(ev.buildIdA) ? rawWinRateById[ev.buildIdA] : 0.5);
+    });
+
+    var out = {};
+    Object.keys(opponentRates).forEach(function (buildId) {
+      var ownRate = rawWinRateById.hasOwnProperty(buildId) ? rawWinRateById[buildId] : 0;
+      var list = opponentRates[buildId];
+      var avgOpp = list.length ? list.reduce(function (a, b) { return a + b; }, 0) / list.length : 0.5;
+      out[buildId] = Math.max(0, Math.min(1, ownRate + (avgOpp - 0.5)));
+    });
+    return out;
+  }
+
+  // Clutch Rate = win rate specifically in battles where this build's side
+  // was tied or behind in the match score going INTO that battle (derived
+  // from feed_battle_log's score_a_after/score_b_after - the previous
+  // battle's resulting score IS the "score before" for the next one, or
+  // 0-0 for a match's first valid battle). Answers "does this build
+  // perform under pressure, or only pad a lead" - a build that's 70%
+  // overall but only 40% when behind is a very different build from one
+  // that's 70% everywhere. Redo/voided rows are skipped entirely (they
+  // don't represent real score progression), matching the same
+  // countable-battle filtering used everywhere else in GBL.
+  function buildClutchMap_(data) {
+    var matchPlayers = {};
+    (data.matches || []).forEach(function (m) { matchPlayers[m.matchId] = { a: m.playerAId, b: m.playerBId }; });
+
+    var byMatch = {};
+    (data.battleLog || []).forEach(function (ev) {
+      if (ev.isRedo || ev.isVoided || !ev.buildIdA || !ev.buildIdB) return;
+      (byMatch[ev.matchId] = byMatch[ev.matchId] || []).push(ev);
+    });
+
+    var stats = {}; // buildId -> { opportunities, wins }
+    function ensure(buildId) { return stats[buildId] || (stats[buildId] = { opportunities: 0, wins: 0 }); }
+
+    Object.keys(byMatch).forEach(function (matchId) {
+      var mp = matchPlayers[matchId];
+      if (!mp) return;
+      var evs = byMatch[matchId].slice().sort(function (a, b) { return (a.seq || 0) - (b.seq || 0); });
+      var beforeA = 0, beforeB = 0;
+      evs.forEach(function (ev) {
+        var aIsBehindOrTied = beforeA <= beforeB;
+        var bIsBehindOrTied = beforeB <= beforeA;
+        var winnerIsA = ev.winnerPlayerId === mp.a;
+        var winnerIsB = ev.winnerPlayerId === mp.b;
+        if (aIsBehindOrTied) {
+          var sa = ensure(ev.buildIdA);
+          sa.opportunities++;
+          if (winnerIsA) sa.wins++;
+        }
+        if (bIsBehindOrTied) {
+          var sb = ensure(ev.buildIdB);
+          sb.opportunities++;
+          if (winnerIsB) sb.wins++;
+        }
+        beforeA = U.num(ev.scoreAAfter, beforeA);
+        beforeB = U.num(ev.scoreBAfter, beforeB);
+      });
+    });
+
+    var out = {};
+    Object.keys(stats).forEach(function (buildId) {
+      var s = stats[buildId];
+      out[buildId] = { rate: s.opportunities > 0 ? s.wins / s.opportunities : null, opportunities: s.opportunities };
+    });
+    return out;
+  }
+
   // matchHistory is only computed for the row currently expanded (see
   // render()) - looping every build's full battle history on every
   // render/sort would be wasted work for builds the admin never opens.
-  function enrichRow(r, partsById, buildsById, playerLookup, data, includeHistory, formMaps) {
+  var CLUTCH_MIN_OPPORTUNITIES = 5; // fewer than this many behind-or-tied battles, Clutch Rate reads as insufficient sample even if the build's total uses clear BUILD_STAT_MIN_SAMPLE
+
+  function enrichRow(r, partsById, buildsById, playerLookup, data, includeHistory, formMaps, oppQualityMap, clutchMap) {
     var build = buildsById[r.buildId];
     var slot = bladeSlot(build);
     var bladePart = slot && partsById[slot.pid];
@@ -165,6 +259,9 @@
     // hiding data someone deliberately asked to see.
     var sufficientSample = r.timesUsed >= BUILD_STAT_MIN_SAMPLE;
     var vol = splitVolatility_(sequence);
+    var clutch = (clutchMap && clutchMap[r.buildId]) || { rate: null, opportunities: 0 };
+    var clutchRate = (sufficientSample && clutch.opportunities >= CLUTCH_MIN_OPPORTUNITIES) ? clutch.rate : null;
+    var oppQuality = sufficientSample && oppQualityMap && oppQualityMap.hasOwnProperty(r.buildId) ? oppQualityMap[r.buildId] : null;
     return {
       raw: r,
       build: build,
@@ -189,6 +286,9 @@
       offVolatility: vol.off,
       defVolatility: vol.def,
       volatility: vol.total,
+      clutchRate: clutchRate,
+      clutchOpportunities: clutch.opportunities,
+      oppQuality: oppQuality,
       matchHistory: includeHistory ? buildMatchHistoryRows(r.buildId, data, partsById, buildsById, playerLookup) : []
     };
   }
@@ -288,6 +388,8 @@
       (e.offVolatility !== null ? '<span><strong style="color:var(--text);">' + e.offVolatility.toFixed(2) + '</strong> off. volatility</span>' : "") +
       (e.defVolatility !== null ? '<span><strong style="color:var(--text);">' + e.defVolatility.toFixed(2) + '</strong> def. volatility</span>' : "") +
       (e.volatility !== null ? '<span><strong style="color:var(--text);">' + e.volatility.toFixed(2) + '</strong> true volatility</span>' : "") +
+      (e.clutchRate !== null ? '<span><strong style="color:var(--text);">' + U.pct(e.clutchRate) + '</strong> clutch rate (' + e.clutchOpportunities + ' tied/behind battles)</span>' : "") +
+      (e.oppQuality !== null ? '<span><strong style="color:var(--text);">' + U.pct(e.oppQuality) + '</strong> opponent quality</span>' : "") +
       (e.sufficientSample ? "" : '<span style="color:var(--text-faint);">Table stats above show as n&lt;' + BUILD_STAT_MIN_SAMPLE + ' with only ' + e.timesUsed + ' use' + (e.timesUsed === 1 ? "" : "s") + ' so far - numbers here are this build\'s real record, just not enough yet to rank fairly against heavily-used builds.</span>') +
       '</div>' +
       matchHistoryHTML(e.matchHistory || []) +
@@ -331,8 +433,10 @@
     var buildsById = buildsLookup(data.builds);
 
     var formMaps = buildFormMaps_(data);
+    var oppQualityMap = buildOpponentQualityMap_(data);
+    var clutchMap = buildClutchMap_(data);
     var enriched = ALL_ROWS.map(function (r) {
-      return enrichRow(r, partsById, buildsById, playerLookup, data, r.buildId === expandedBuildId, formMaps);
+      return enrichRow(r, partsById, buildsById, playerLookup, data, r.buildId === expandedBuildId, formMaps, oppQualityMap, clutchMap);
     });
 
     var filtered = enriched.filter(function (e) {
@@ -379,7 +483,9 @@
           '<td class="center" style="font-family:var(--data);color:' + (e.streak.indexOf("W") !== -1 ? "var(--xtreme)" : e.streak.indexOf("L") !== -1 ? "var(--spin)" : "var(--text-faint)") + ';">' + U.esc(e.streak || "—") + '</td>' +
           '<td class="num"><span class="num-cell">' + (e.offVolatility === null ? insufficientBadge : e.offVolatility.toFixed(2)) + '</span></td>' +
           '<td class="num"><span class="num-cell">' + (e.defVolatility === null ? insufficientBadge : e.defVolatility.toFixed(2)) + '</span></td>' +
-          '<td class="num"><span class="num-cell">' + (e.volatility === null ? insufficientBadge : e.volatility.toFixed(2)) + '</span></td></tr>';
+          '<td class="num"><span class="num-cell">' + (e.volatility === null ? insufficientBadge : e.volatility.toFixed(2)) + '</span></td>' +
+          '<td class="num"><span class="num-cell">' + (e.clutchRate === null ? insufficientBadge : U.pct(e.clutchRate)) + '</span></td>' +
+          '<td class="num"><span class="num-cell">' + (e.oppQuality === null ? insufficientBadge : U.pct(e.oppQuality)) + '</span></td></tr>';
         if (isOpen) {
           rowHTML += '<tr class="build-detail-row"><td colspan="' + colCount + '" style="padding:0;background:var(--bg-elevated);">' + buildDetailHTML(e) + '</td></tr>';
         }
