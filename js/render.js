@@ -469,16 +469,77 @@
     return (Number(rating) * 10).toFixed(2);
   }
 
+  // Small deterministic string hash (not cryptographic) - turns a match's
+  // own ID into a stable index so the SAME match always reads with the
+  // same verb/flourish choice no matter how many times it re-renders
+  // (Home, Schedule, a future page), while DIFFERENT matches land on
+  // different phrasing at the same margin. Keeps recaps varied instead of
+  // every single match reading "defeated ... in a nail-biter" verbatim.
+  function hashStr_(s) {
+    var h = 0;
+    s = String(s || "");
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  }
+  function pickVariant_(seedKey, offset, options) {
+    return options[(hashStr_(seedKey) + offset) % options.length];
+  }
+
+  // Tone tiers (per Skyler, Dec 2026 - tightened from the original version,
+  // which called anything with a 4+ point gap "dominated," including a
+  // plain 7-3 or 7-1 final). "Dominant" language is now reserved for an
+  // actual shutout (loser scored 0) - a real goose-egg, not just a wide
+  // final score. Everything else is judged by MARGIN AS A SHARE OF THE
+  // WINNING SCORE (not a fixed point gap), so the same tiers read sensibly
+  // whether the match was first-to-7 or a first-to-10 championship final:
+  // a 1-point final out of 7 and a 1-point final out of 10 both read as
+  // a nail-biter, and a 7-3 (margin/winner = 0.57) lands in the
+  // "convincing but not a blowout" middle tier rather than "dominated."
+  // Each tier has several verb/flourish synonyms; which one shows for a
+  // given match is picked deterministically from hashStr_(match.matchId)
+  // so repeat renders of the same match never flip-flop.
+  var RECAP_TIERS = {
+    shutout: {
+      verbs: ["dominated", "routed", "overwhelmed", "blanked"],
+      flourishes: [
+        ", in a dominant performance from start to finish",
+        ", never allowing a single point through",
+        ", delivering a total shutout",
+        ", in a complete statement win"
+      ]
+    },
+    close: {
+      verbs: ["edged out", "narrowly defeated", "held off", "slipped past"],
+      flourishes: [
+        ", in a nail-biter that came right down to the wire",
+        ", in a match that stayed razor-close to the final battle",
+        ", surviving a tense finish to seal it",
+        ", in one of the tightest results of the season"
+      ]
+    },
+    convincing: {
+      verbs: ["cruised past", "pulled away from", "comfortably defeated", "pulled ahead of"],
+      flourishes: [
+        ", pulling away as the match wore on",
+        ", in a comfortable, one-sided result",
+        ", never really in any danger",
+        ", in a match that tilted more lopsided with every battle"
+      ]
+    },
+    standard: {
+      verbs: ["defeated", "got past", "downed", "took down"],
+      flourishes: ["", "", ", in a solidly contested match", ""]
+    }
+  };
+
   // Auto-generated one-line recap (Dec 2026, per Skyler) - templated, not
   // AI-written, so it's deterministic and never says anything the data
-  // doesn't support. Margin-aware tone: a shutout (loser scored 0) or a
-  // big gap (4+) reads as dominant; a 1-point final reads as a nail-biter;
-  // anything in between is a plain "defeated." Also calls out the
-  // CLINCHING battle (the match's last valid, non-redo/voided battle) -
-  // whichever build actually finished it off and how - since that's the
-  // single most interesting beat in a condensed recap. Returns "" for any
-  // match that isn't COMPLETE or has no winner, so callers can just skip
-  // rendering a recap line rather than needing their own guard.
+  // doesn't support. Also calls out the CLINCHING battle (the match's
+  // last valid, non-redo/voided battle) - whichever build actually
+  // finished it off and how - since that's the single most interesting
+  // beat in a condensed recap. Returns "" for any match that isn't
+  // COMPLETE or has no winner, so callers can just skip rendering a
+  // recap line rather than needing their own guard.
   // partsById/buildsById are optional precomputed maps - pass them in when
   // calling this for many matches in a loop (e.g. the Schedule page's full
   // results list) to avoid rebuilding both maps from scratch on every
@@ -492,6 +553,7 @@
     var winnerScore = Number(winnerIsA ? match.finalScoreA : match.finalScoreB) || 0;
     var loserScore = Number(winnerIsA ? match.finalScoreB : match.finalScoreA) || 0;
     var margin = winnerScore - loserScore;
+    var marginRatio = winnerScore > 0 ? margin / winnerScore : 0;
 
     if (!partsById) { partsById = {}; (data.parts || []).forEach(function (p) { partsById[p.partId] = p; }); }
     if (!buildsById) { buildsById = {}; (data.builds || []).forEach(function (bl) { buildsById[bl.buildId] = bl; }); }
@@ -503,10 +565,11 @@
     var clinchBuildId = clinch ? (clinch.winnerPlayerId === match.playerAId ? clinch.buildIdA : clinch.buildIdB) : null;
     var clinchBuildLabel = clinchBuildId ? buildLabelOrFallback(buildsById[clinchBuildId], partsById, clinchBuildId) : null;
 
-    var verb = "defeated", flourish = "";
-    if (loserScore === 0) { verb = "shut out"; flourish = ", in a dominant performance from start to finish"; }
-    else if (margin <= 1) { verb = "edged out"; flourish = ", in a nail-biter that came right down to the wire"; }
-    else if (margin >= 4) { verb = "dominated"; flourish = ", in a lopsided result that was never really in doubt"; }
+    var tierName = loserScore === 0 ? "shutout" : marginRatio <= 0.2 ? "close" : marginRatio <= 0.6 ? "standard" : "convincing";
+    var tier = RECAP_TIERS[tierName];
+    var seedKey = match.matchId || (winner.playerId + "-" + loser.playerId + "-" + winnerScore + "-" + loserScore);
+    var verb = pickVariant_(seedKey, 0, tier.verbs);
+    var flourish = pickVariant_(seedKey, 1, tier.flourishes);
 
     var sentence = winner.displayName + " " + verb + " " + loser.displayName + ", " + winnerScore + "–" + loserScore + flourish;
     if (clinchFinish && clinchBuildLabel) sentence += ", sealing it with a " + clinchFinish + " Finish from " + clinchBuildLabel;

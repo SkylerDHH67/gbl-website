@@ -115,23 +115,40 @@
   }
 
   // League leaders is build-centric, not player-centric: ranks by win rate
-  // among builds with enough battles to mean something (MIN_SAMPLE), same
-  // statistical-integrity principle used everywhere else on this site -
-  // a 1-0 build never outranks a proven one just because 100% > 90%.
-  var BUILD_LEADER_MIN_SAMPLE = 3;
+  // among builds with enough battles to mean something, same statistical-
+  // integrity principle used everywhere else on this site - a 1-0 build
+  // never outranks a proven one just because 100% > 90%.
+  //
+  // Per Skyler (Dec 2026): a flat minimum felt too low once the meta had
+  // real depth - a build with only 3-10 uses could still headline "Top
+  // Builds" over genuinely proven ones. The bar is now the HIGHER of a
+  // fixed floor (same 10-use minimum the Builds page itself already uses
+  // everywhere, for consistency) and the league's own current average
+  // uses-per-build - so "Top Builds" always means "better than a typical
+  // build right now," not just "above some arbitrary fixed number," and
+  // the bar rises on its own as the season's sample sizes grow.
+  var BUILD_LEADER_MIN_SAMPLE_FLOOR = 10;
+
+  function buildLeaderThreshold_(buildStats) {
+    var used = buildStats.map(function (b) { return b.timesUsed; }).filter(function (n) { return n > 0; });
+    if (!used.length) return BUILD_LEADER_MIN_SAMPLE_FLOOR;
+    var avg = used.reduce(function (a, b) { return a + b; }, 0) / used.length;
+    return Math.max(BUILD_LEADER_MIN_SAMPLE_FLOOR, Math.round(avg));
+  }
 
   // Simplified per Skyler (Dec 2026): just the build's full spec, the
   // pilot, and win% - nothing else. Deeper per-build stats (rating,
   // volatility, clutch rate, etc.) live on the Builds page already; this
   // module is a teaser, not a second copy of that table. Sorted by win%
-  // (still gated by BUILD_LEADER_MIN_SAMPLE so a 1-0 build can't headline
-  // over a proven one).
+  // (still gated by the dynamic threshold above so a lightly-used build
+  // can't headline over proven ones).
   function renderLeaders(data) {
     var el = document.getElementById("home-leaders");
     if (!data.meta.buildStats.ok) { el.innerHTML = R.errorBlock(data.meta.buildStats.error, "feed_build_stats"); return; }
-    var qualified = data.buildStats.filter(function (b) { return b.timesUsed >= BUILD_LEADER_MIN_SAMPLE; });
+    var threshold = buildLeaderThreshold_(data.buildStats);
+    var qualified = data.buildStats.filter(function (b) { return b.timesUsed >= threshold; });
     if (!qualified.length) {
-      el.innerHTML = R.emptyBlock("No qualified builds yet", "A build needs at least " + BUILD_LEADER_MIN_SAMPLE + " battles before it shows up here.");
+      el.innerHTML = R.emptyBlock("No qualified builds yet", "A build needs at least " + threshold + " battles before it shows up here.");
       return;
     }
     var top = qualified.sort(function (a, b) { return b.winRate - a.winRate; })
