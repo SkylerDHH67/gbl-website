@@ -469,6 +469,50 @@
     return (Number(rating) * 10).toFixed(2);
   }
 
+  // Auto-generated one-line recap (Dec 2026, per Skyler) - templated, not
+  // AI-written, so it's deterministic and never says anything the data
+  // doesn't support. Margin-aware tone: a shutout (loser scored 0) or a
+  // big gap (4+) reads as dominant; a 1-point final reads as a nail-biter;
+  // anything in between is a plain "defeated." Also calls out the
+  // CLINCHING battle (the match's last valid, non-redo/voided battle) -
+  // whichever build actually finished it off and how - since that's the
+  // single most interesting beat in a condensed recap. Returns "" for any
+  // match that isn't COMPLETE or has no winner, so callers can just skip
+  // rendering a recap line rather than needing their own guard.
+  // partsById/buildsById are optional precomputed maps - pass them in when
+  // calling this for many matches in a loop (e.g. the Schedule page's full
+  // results list) to avoid rebuilding both maps from scratch on every
+  // single row; omitted entirely they're built once here, fine for the
+  // handful of calls a page like Home makes.
+  function matchRecapSentence(match, data, lookup, partsById, buildsById) {
+    if (!match || match.status !== "COMPLETE" || !match.winnerPlayerId) return "";
+    var winnerIsA = match.winnerPlayerId === match.playerAId;
+    var a = lookup(match.playerAId), b = lookup(match.playerBId);
+    var winner = winnerIsA ? a : b, loser = winnerIsA ? b : a;
+    var winnerScore = Number(winnerIsA ? match.finalScoreA : match.finalScoreB) || 0;
+    var loserScore = Number(winnerIsA ? match.finalScoreB : match.finalScoreA) || 0;
+    var margin = winnerScore - loserScore;
+
+    if (!partsById) { partsById = {}; (data.parts || []).forEach(function (p) { partsById[p.partId] = p; }); }
+    if (!buildsById) { buildsById = {}; (data.builds || []).forEach(function (bl) { buildsById[bl.buildId] = bl; }); }
+    var battles = (data.battleLog || []).filter(function (ev) {
+      return ev.matchId === match.matchId && !ev.isRedo && !ev.isVoided && ev.buildIdA && ev.buildIdB;
+    }).sort(function (x, y) { return (x.seq || 0) - (y.seq || 0); });
+    var clinch = battles.length ? battles[battles.length - 1] : null;
+    var clinchFinish = clinch ? (FINISH_LABELS[clinch.finishType] || clinch.finishType) : null;
+    var clinchBuildId = clinch ? (clinch.winnerPlayerId === match.playerAId ? clinch.buildIdA : clinch.buildIdB) : null;
+    var clinchBuildLabel = clinchBuildId ? buildLabelOrFallback(buildsById[clinchBuildId], partsById, clinchBuildId) : null;
+
+    var verb = "defeated", flourish = "";
+    if (loserScore === 0) { verb = "shut out"; flourish = ", in a dominant performance from start to finish"; }
+    else if (margin <= 1) { verb = "edged out"; flourish = ", in a nail-biter that came right down to the wire"; }
+    else if (margin >= 4) { verb = "dominated"; flourish = ", in a lopsided result that was never really in doubt"; }
+
+    var sentence = winner.displayName + " " + verb + " " + loser.displayName + ", " + winnerScore + "–" + loserScore + flourish;
+    if (clinchFinish && clinchBuildLabel) sentence += ", sealing it with a " + clinchFinish + " Finish from " + clinchBuildLabel;
+    return sentence + ".";
+  }
+
   window.APP_RENDER = {
     loadingBlock: loadingBlock, errorBlock: errorBlock, emptyBlock: emptyBlock,
     playerLookup: playerLookup, playerLookupByName: playerLookupByName,
@@ -479,6 +523,7 @@
     finishBarHTML: finishBarHTML, topFinish: topFinish, netRatingColor: netRatingColor, bladeSlotOf: bladeSlotOf, fullBuildLabel: fullBuildLabel,
     formatRatchetName: formatRatchetName, buildLabelOrFallback: buildLabelOrFallback, buildSlotsBreakdown: buildSlotsBreakdown,
     pickCurrentStageId: pickCurrentStageId, trendInfo: trendInfo, trendBadgeHTML: trendBadgeHTML,
-    playerSequences: playerSequences, gblRatingDisplay: gblRatingDisplay
+    playerSequences: playerSequences, gblRatingDisplay: gblRatingDisplay,
+    matchRecapSentence: matchRecapSentence
   };
 })();

@@ -52,6 +52,12 @@
 
     if (!all.length) { el.innerHTML = R.emptyBlock("No matches to show", playerFilterId ? "This player has no matches under the current filter." : "Try a different filter, or check back once matches are scheduled."); return; }
 
+    // Built once per render() call (not per row) so matchRecapSentence isn't
+    // rebuilding these two lookup maps from scratch for every completed
+    // match in the list - same lesson learned from the Builds page lag fix.
+    var recapPartsById = {}; (data.parts || []).forEach(function (p) { recapPartsById[p.partId] = p; });
+    var recapBuildsById = {}; (data.builds || []).forEach(function (bl) { recapBuildsById[bl.buildId] = bl; });
+
     // Result column (green W / red L, from the filtered player's own
     // perspective) only appears once a player filter is actually applied -
     // "who won" isn't a meaningful column against the unfiltered field of
@@ -72,7 +78,13 @@
         } else {
           var a = lookup(r.playerAId), b = lookup(r.playerBId);
           var plain = U.esc(a.displayName) + ' <span style="color:var(--text-faint)">vs</span> ' + U.esc(b.displayName);
-          matchup = r.status === "COMPLETE" ? '<a href="match.html?id=' + encodeURIComponent(r.matchId) + '">' + plain + "</a>" : plain;
+          if (r.status === "COMPLETE") {
+            var recap = R.matchRecapSentence(r, data, lookup, recapPartsById, recapBuildsById);
+            matchup = '<a href="match.html?id=' + encodeURIComponent(r.matchId) + '">' + plain + '</a>' +
+              (recap ? '<div style="font-size:0.78rem;color:var(--text-faint);margin-top:3px;line-height:1.3;max-width:420px;">' + U.esc(recap) + '</div>' : '');
+          } else {
+            matchup = plain;
+          }
         }
         var resultCell = "";
         if (showResult) {

@@ -55,6 +55,15 @@
   var BUILD_STAT_MIN_SAMPLE = 10;
 
 
+  // Reads ?focus=<buildId> off the URL - how the global search widget
+  // (js/search.js) deep-links into a specific build row. Plain regex
+  // rather than URLSearchParams purely for the older-browser-safety
+  // convention this codebase already follows elsewhere.
+  function getQueryParam_(name) {
+    var m = new RegExp("[?&]" + name + "=([^&]*)").exec(window.location.search);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : null;
+  }
+
   function partsLookup(parts) {
     var byId = {};
     (parts || []).forEach(function (p) { byId[p.partId] = p; });
@@ -574,7 +583,31 @@
       opts.forEach(function (o) { sel.appendChild(o); });
     });
 
+    // Deep-link support for the global search widget: ?focus=<buildId>
+    // auto-expands that build's row (same detail panel a manual click
+    // would open) and scrolls/highlights it, without touching any of the
+    // page's own filters - the build shows wherever the default view
+    // already places it.
+    var focusBuildId = getQueryParam_("focus");
+    if (focusBuildId && ALL_ROWS.some(function (r) { return r.buildId === focusBuildId; })) {
+      expandedBuildId = focusBuildId;
+    }
+
     render(data);
+
+    if (focusBuildId) {
+      // Find by attribute value directly rather than interpolating the ID
+      // into a CSS selector string - avoids any need to escape quotes/
+      // special characters that might appear in a build_id.
+      var focusRow = null;
+      document.querySelectorAll("tr.build-row").forEach(function (tr) {
+        if (!focusRow && tr.getAttribute("data-build-id") === focusBuildId) focusRow = tr;
+      });
+      if (focusRow) {
+        focusRow.scrollIntoView({ behavior: "smooth", block: "center" });
+        focusRow.classList.add("search-highlight");
+      }
+    }
 
     document.getElementById("build-search").addEventListener("input", function (e) {
       filterText = e.target.value.trim().toLowerCase();

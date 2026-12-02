@@ -18,12 +18,20 @@
       <a href="standings.html" data-page="standings">Standings</a>
       <a href="schedule.html" data-page="schedule">Schedule</a>
       <a href="players.html" data-page="players">Players</a>
+      <a href="rivalries.html" data-page="rivalries">Rivalries</a>
       <a href="builds.html" data-page="builds">Builds</a>
       <a href="deck-analytics.html" data-page="deck-analytics">Deck Analytics</a>
       <a href="stats-lab.html" data-page="stats-lab">Stats Lab</a>
       <a href="playoffs.html" data-page="playoffs">Playoffs</a>
       <a href="archive.html" data-page="archive">Archive</a>
     </nav>
+    <div class="global-search">
+      <button class="search-toggle" aria-label="Search players or builds">🔍</button>
+      <div class="search-panel" hidden>
+        <input type="search" class="search-input" placeholder="Search players or builds…" autocomplete="off">
+        <div class="search-results"></div>
+      </div>
+    </div>
     <button class="nav-toggle" aria-label="Menu" aria-expanded="false">☰</button>
   </div>
 </header>
@@ -57,6 +65,7 @@
 <script src="js/header-meta.js"></script>
 <script src="js/kinetic.js"></script>
 <script src="js/ticker.js"></script>
+<script src="js/search.js"></script>
 <script src="js/match-center.js"></script>
 </body>
 </html>

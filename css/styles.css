@@ -251,15 +251,82 @@ nav.main-nav a.active{ color: var(--gold-bright); background: rgba(255,197,61,0.
 .nav-toggle:hover, .nav-toggle:active{ background: var(--bg-elevated); border-color: var(--arc); }
 .nav-toggle[aria-expanded="true"]{ background: var(--bg-elevated); border-color: var(--arc); color: var(--arc-bright); }
 
+/* Global search widget (Dec 2026) - a small icon button in the header bar,
+   present on every page, that opens a dropdown panel with live player/
+   build results. Deliberately NOT part of nav.main-nav (it isn't a page
+   link and shouldn't get swallowed into the mobile slide-in menu or its
+   active-link highlighting) - same fixed 44x44 touch target as
+   .nav-toggle right next to it so the two read as a matched pair. */
+.global-search{ position:relative; }
+.search-toggle{
+  display:flex; align-items:center; justify-content:center;
+  width:44px; height:44px; background: var(--bg-card);
+  border:1px solid var(--line); border-radius: var(--radius-sm);
+  color: var(--text); font-size: 1.1rem; padding: 0; flex-shrink:0;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.search-toggle:hover{ background: var(--bg-elevated); border-color: var(--arc); }
+.search-panel{
+  position:absolute; top: calc(100% + 10px); right:0;
+  width:340px; max-width: calc(100vw - 40px);
+  background: var(--bg-card); border:1px solid var(--line); border-radius: var(--radius);
+  padding:12px; box-shadow: 0 16px 40px rgba(0,0,0,0.45); z-index:60;
+}
+.search-panel[hidden]{ display:none; }
+.search-input{
+  width:100%; padding:9px 11px; border-radius: var(--radius-sm);
+  border:1px solid var(--line); background: var(--bg-elevated); color: var(--text);
+  font-size:0.9rem; font-family: var(--sans);
+}
+.search-input:focus{ outline:none; border-color: var(--arc); }
+.search-results{ margin-top:8px; max-height:340px; overflow-y:auto; }
+.search-empty{ padding:10px 4px; color: var(--text-faint); font-size:0.85rem; }
+.search-result-row{
+  display:flex; align-items:baseline; gap:8px; padding:9px 8px; border-radius: var(--radius-sm);
+  text-decoration:none; color: var(--text); font-size:0.88rem;
+}
+.search-result-row:hover, .search-result-row.active{ background: var(--bg-elevated); }
+.search-result-type{ font-family: var(--data); font-size:0.64rem; letter-spacing:0.08em; text-transform:uppercase; color: var(--text-faint); flex-shrink:0; }
+.search-result-label{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.search-result-sub{ color: var(--text-faint); font-weight:400; }
+
+/* Momentary highlight for a build row reached via a search deep-link
+   (builds.html?focus=) so it's obvious which row the visitor was sent
+   to once the page scrolls it into view. */
+@keyframes searchHighlightFade{ from{ background: rgba(255,197,61,0.22); } to{ background: transparent; } }
+tr.search-highlight{ animation: searchHighlightFade 2.2s ease-out; }
+
+/* Dimmed scrim behind the mobile slide-in nav, created by nav.js. Sits
+   just under the panel's z-index so a tap anywhere on the page behind it
+   closes the menu. display:none above the 860px breakpoint since the
+   panel itself never leaves the header bar on desktop. */
+.nav-backdrop{
+  display:none; position:fixed; inset:0; top:64px; z-index:48;
+  background: rgba(5,7,10,0.55); opacity:0; pointer-events:none;
+  transition: opacity 0.2s ease;
+}
+.nav-backdrop.open{ opacity:1; pointer-events:auto; }
+
+/* Prevents the page behind the open mobile nav from scrolling - without
+   this the long, scrollable pages (Home, Builds) could still be dragged
+   underneath the fixed overlay panel on a touch device. */
+body.nav-open-lock{ overflow:hidden; }
+
 @media (max-width: 860px){
+  .nav-backdrop{ display:block; }
   nav.main-nav{
     position: fixed; top: 64px; left:0; right:0; bottom:0;
     background: var(--bg); flex-direction: column; padding: 16px 20px; gap: 2px;
     transform: translateX(100%); transition: transform 0.2s ease; z-index: 49;
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
   }
   nav.main-nav.open{ transform: translateX(0); }
   nav.main-nav a{ padding: 14px 12px; font-size: 1rem; border-bottom: 1px solid var(--line-soft); border-radius: 0; }
   .nav-toggle{ display:flex; }
+  /* The search panel is wide enough (340px) to overflow a narrow phone
+     screen if anchored to the far right of the icon - centering it under
+     the header instead keeps it fully on-screen at any mobile width. */
+  .search-panel{ right: auto; left: 50%; transform: translateX(-50%); width: calc(100vw - 32px); }
 }
 
 footer.site-footer{ border-top: 1px solid var(--line); margin-top: 64px; padding: 28px 0 40px; color: var(--text-faint); font-size: 0.82rem; }
@@ -528,6 +595,15 @@ select, input[type="text"], input[type="search"]{
 .result-row{ display:flex; align-items:center; justify-content:space-between; padding: 10px 0; border-bottom: 1px solid var(--line-soft); font-size: 0.9rem; transition: padding-left 0.15s ease; }
 .result-row:last-child{ border-bottom:none; }
 a.result-row:hover{ padding-left: 4px; }
+
+/* Auto-generated match recap line (Dec 2026) - a result row that has one
+   stacks the usual score line on top, then the templated recap sentence
+   underneath in smaller, muted text. Falls back to the plain single-line
+   .result-row look automatically for any match with no recap (e.g. no
+   battle log yet to derive a clinching finish from). */
+.result-row-recap{ flex-direction: column; align-items: stretch; gap: 4px; }
+.result-row-main{ display:flex; align-items:center; justify-content:space-between; width:100%; }
+.result-recap-line{ font-size: 0.78rem; color: var(--text-faint); line-height: 1.35; }
 .result-score{ font-family: var(--data); font-weight:700; }
 
 /* Home module text balance: Recent Results/Upcoming Matches read a touch

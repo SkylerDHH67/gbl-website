@@ -73,9 +73,12 @@
     if (!completed.length) { el.innerHTML = R.emptyBlock("No completed matches yet", "Results will appear here once matches are played."); return; }
     el.innerHTML = completed.map(function (m) {
       var a = lookup(m.playerAId), b = lookup(m.playerBId);
-      return '<a class="result-row" href="match.html?id=' + encodeURIComponent(m.matchId) + '">' +
-        '<span>' + U.esc(a.displayName) + ' <span class="result-score">' + m.finalScoreA + '–' + m.finalScoreB + '</span> ' + U.esc(b.displayName) + '</span>' +
-        '<span class="badge">' + U.fmtDateShort(m.date) + '</span></a>';
+      var recap = R.matchRecapSentence(m, data, lookup);
+      return '<a class="result-row result-row-recap" href="match.html?id=' + encodeURIComponent(m.matchId) + '">' +
+        '<span class="result-row-main"><span>' + U.esc(a.displayName) + ' <span class="result-score">' + m.finalScoreA + '–' + m.finalScoreB + '</span> ' + U.esc(b.displayName) + '</span>' +
+        '<span class="badge">' + U.fmtDateShort(m.date) + '</span></span>' +
+        (recap ? '<span class="result-recap-line">' + U.esc(recap) + '</span>' : '') +
+        '</a>';
     }).join("");
   }
 
@@ -117,11 +120,12 @@
   // a 1-0 build never outranks a proven one just because 100% > 90%.
   var BUILD_LEADER_MIN_SAMPLE = 3;
 
-  // "Net blade rating" = pointsPerBattle (points scored per battle, across
-  // all finish types) - the closest existing field to a single per-build
-  // scoring-power number. Sorted on this first, since it's the headline
-  // stat; win% and times-used ride along as context. Flagged to Skyler in
-  // chat in case "net blade rating" was meant to be a different metric.
+  // Simplified per Skyler (Dec 2026): just the build's full spec, the
+  // pilot, and win% - nothing else. Deeper per-build stats (rating,
+  // volatility, clutch rate, etc.) live on the Builds page already; this
+  // module is a teaser, not a second copy of that table. Sorted by win%
+  // (still gated by BUILD_LEADER_MIN_SAMPLE so a 1-0 build can't headline
+  // over a proven one).
   function renderLeaders(data) {
     var el = document.getElementById("home-leaders");
     if (!data.meta.buildStats.ok) { el.innerHTML = R.errorBlock(data.meta.buildStats.error, "feed_build_stats"); return; }
@@ -130,36 +134,21 @@
       el.innerHTML = R.emptyBlock("No qualified builds yet", "A build needs at least " + BUILD_LEADER_MIN_SAMPLE + " battles before it shows up here.");
       return;
     }
-    var top = qualified.sort(function (a, b) { return b.pointsPerBattle - a.pointsPerBattle || b.winRate - a.winRate; })
+    var top = qualified.sort(function (a, b) { return b.winRate - a.winRate; })
       .slice(0, window.APP_CONFIG.HOME_LEADERS_COUNT);
     var lookup = R.playerLookup(data.players);
     var partsById = {}; (data.parts || []).forEach(function (p) { partsById[p.partId] = p; });
     var buildsById = {}; (data.builds || []).forEach(function (b) { buildsById[b.buildId] = b; });
-    var headerRow = '<div class="result-row" style="border-bottom:1px solid var(--line);padding-bottom:7px;">' +
-      '<span style="font-family:var(--data);font-size:0.68rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-faint);">Build</span>' +
-      '<span style="font-family:var(--data);font-size:0.68rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-faint);">Rtg · Win% · Used</span>' +
-      '</div>';
-    // Exactly two flex children per row (the rank+build group, and the
-    // score) - a THIRD top-level child here used to make space-between
-    // center the build text in the middle of the row instead of pinning
-    // it next to the rank number, which is what was reading as "funky"
-    // spacing. The rank+build group also truncates with an ellipsis
-    // (min-width:0 + overflow:hidden) instead of wrapping or squeezing
-    // the score column when a build/pilot name runs long.
-    el.innerHTML = headerRow + top.map(function (r, i) {
+    el.innerHTML = top.map(function (r) {
       var pilot = lookup(r.playerId);
       var label = R.buildLabelOrFallback(buildsById[r.buildId], partsById, r.buildId);
-      var rankHTML = i < 3 ? '<span class="rank-badge">' + (i + 1) + '</span>' : '<span class="rank-cell">' + (i + 1) + '.</span>';
       return '<div class="result-row">' +
-        '<span style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">' + rankHTML +
-          '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;">' +
-            '<span style="font-family:var(--data);font-weight:700;">' + U.esc(label) + '</span> ' +
-            '<span style="color:var(--text-faint);font-size:0.82rem;">— ' + U.esc(pilot.displayName) + '</span>' +
-          '</span>' +
+        '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1;">' +
+          '<span style="font-family:var(--data);font-weight:700;">' + U.esc(label) + '</span> ' +
+          '<span style="color:var(--text-faint);font-size:0.82rem;">— ' + U.esc(pilot.displayName) + '</span>' +
         '</span>' +
-        '<span class="result-score" style="flex-shrink:0;padding-left:10px;">' + r.pointsPerBattle.toFixed(2) + ' <span style="color:var(--text-faint);font-weight:400;font-size:0.78rem;">rtg</span>' +
-        '<span style="color:var(--text-faint);font-weight:400;font-size:0.78rem;"> · ' + U.pct(r.winRate) + ' · ' + r.timesUsed + 'x</span></span></div>';
-    }).join("");
+        '<span class="result-score" style="flex-shrink:0;padding-left:10px;">' + U.pct(r.winRate) + '</span></div>';
+    }).join("") + '<p class="section-sub" style="margin-top:10px;">See the <a href="builds.html" style="color:var(--arc-bright)">Builds</a> page for the full breakdown on every build.</p>';
   }
 
   // Local-calendar-day key, same "session = one day of play" convention
