@@ -134,9 +134,24 @@ img{ max-width: 100%; display: block; }
 
 .site-header{
   position: sticky; top: 0; z-index: 50;
+  border-bottom: 1px solid var(--line);
+}
+/* The frosted-glass header background lives on its own layer (::after)
+   rather than directly on .site-header. Dec 2026 fix: backdrop-filter
+   (like transform/filter) creates a new containing block for any
+   fixed-position DESCENDANT per the CSS spec - and nav.main-nav lives
+   inside this header, using position:fixed for its mobile slide-in
+   overlay. With backdrop-filter sitting directly on .site-header, the
+   open mobile nav was positioning itself relative to the header's own
+   ~64-90px box instead of the real viewport, collapsing its visible
+   height down to almost nothing instead of filling the screen - this is
+   the actual "menu doesn't fill the whole screen" bug. Moving the filter
+   onto a non-ancestor ::after layer behind the header's own content
+   keeps the exact same frosted look with none of that side effect. */
+.site-header::after{
+  content: ""; position: absolute; inset: 0; z-index: -1;
   background: rgba(10,13,18,0.92);
   backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--line);
 }
 .site-header::before{
   content:""; display:block; height:3px;
